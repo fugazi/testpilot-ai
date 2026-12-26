@@ -15,6 +15,7 @@ updates:
           - "typescript"
           - "vitest"
           - "tailwind*"
+          - "@tailwindcss/*"
           - "tw-animate-css"
           - "babel-plugin-react-compiler"
         update-types:
