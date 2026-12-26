@@ -1,0 +1,11 @@
+diff --git a/dist/index.js b/dist/index.js
+index 6ad123e0a01223041414bdc70c94fc6e0815e1c2..04abb0ffbf5c5f7031cf67b4937d00da4525486e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,4 +5,6 @@ export * from "./manipulation.js";
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++// cheerio 1.2 (css-select 5, cheerio-select 2) still reads these from domutils.
++export { hasChildren, isCDATA, isComment, isDocument, isTag, isText } from "domhandler";
+ //# sourceMappingURL=index.js.map
