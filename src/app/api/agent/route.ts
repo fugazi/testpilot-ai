@@ -36,17 +36,28 @@ function loadPrompt(): Promise<string> {
 }
 
 /**
- * El SDK incluye su propio runtime de Copilot en el paquete de plataforma
- * `@github/copilot-sdk-<os>-<arch>` (misma versión de CLI para la que se
- * publicó el SDK). No forzamos `COPILOT_CLI_PATH` al paquete `@github/copilot`:
- * el CLI independiente 1.0.113+ habla protocol 4 y el SDK 1.0.34 solo 3, así
- * que el cliente falla con «SDK protocol version mismatch».
- *
- * Desactivamos el auto-update para que el runtime no se reemplace por una
- * versión del CLI más nueva que el SDK no entiende.
+ * Runtime de Copilot.
+ * @github/copilot-sdk trae su propio runtime (paquete @github/copilot-sdk-<plataforma>)
+ * con el mismo protocolo que el SDK, y lo lanza con --headless --no-auto-update.
+ * No apuntamos COPILOT_CLI_PATH al paquete @github/copilot: ese CLI avanza por su
+ * cuenta (Dependabot) y desde 1.0.113/1.0.114 habla protocol 4, que el SDK 1.0.34
+ * no acepta ("SDK protocol version mismatch", issue #78).
+ * Un COPILOT_CLI_PATH definido a mano se sigue respetando, pero debe apuntar a un
+ * runtime compatible con el protocolo del SDK.
  */
+let copilotRuntimeLogged = false;
+
 function configureCopilotRuntimeEnv(): void {
+  // El SDK ya pasa --no-auto-update; lo reforzamos para runtimes propios.
   process.env.COPILOT_AUTO_UPDATE ??= 'false';
+  if (!copilotRuntimeLogged) {
+    copilotRuntimeLogged = true;
+    console.log(
+      process.env.COPILOT_CLI_PATH
+        ? `🔧 Runtime de Copilot (COPILOT_CLI_PATH): ${process.env.COPILOT_CLI_PATH}`
+        : '🔧 Runtime de Copilot: el incluido en @github/copilot-sdk',
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {
