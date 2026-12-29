@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CopilotClient, approveAll } from '@github/copilot-sdk';
 import { readFile } from 'fs/promises';
-import { existsSync } from 'fs';
 import path from 'path';
 import { fetchAndParse, assertPublicHttpUrl } from '@/lib/parser';
 import { incrementMetric, getMetrics } from '@/lib/metrics';
@@ -37,46 +36,24 @@ function loadPrompt(): Promise<string> {
 }
 
 /**
- * Resuelve la ruta del runtime de Copilot (binario de la plataforma).
- * El SDK hace require.resolve del paquete de plataforma, pero con pnpm
- * (node_modules aislado) no lo encuentra. Respetamos COPILOT_CLI_PATH y
- * luego intentamos layouts npm/yarn y pnpm.
+ * Runtime de Copilot.
+ * @github/copilot-sdk trae su propio runtime (paquete @github/copilot-sdk-<plataforma>)
+ * con la misma versión de protocolo que el SDK, y lo lanza con --no-auto-update.
+ * No apuntamos COPILOT_CLI_PATH al paquete @github/copilot: ese CLI avanza por su
+ * cuenta (Dependabot) y desde 1.0.113/1.0.114 habla un protocolo que el SDK 1.0.34
+ * no acepta ("SDK protocol version mismatch", issue #78).
+ * COPILOT_CLI_PATH sigue respetándose si se define a mano, pero debe apuntar a un
+ * runtime compatible con el protocolo del SDK.
  */
-async function resolveCopilotCliPath(): Promise<string | undefined> {
-  if (process.env.COPILOT_CLI_PATH) return process.env.COPILOT_CLI_PATH;
-
-  const platformPkg = `@github/copilot-${process.platform}-${process.arch}`;
-  const binaryName = process.platform === 'win32' ? 'copilot.exe' : 'copilot';
-
-  // Layout npm: el paquete de plataforma queda hoisteado en node_modules raíz
-  const npmPath = path.join(process.cwd(), 'node_modules', platformPkg, binaryName);
-  if (existsSync(npmPath)) return npmPath;
-
-  // Layout pnpm: node_modules/.pnpm/<pkg>@<version>/node_modules/<pkg>/<binario>
-  try {
-    const copilotPkgPath = path.join(process.cwd(), 'node_modules', '@github', 'copilot', 'package.json');
-    const version = (JSON.parse(await readFile(copilotPkgPath, 'utf8')) as { version: string }).version;
-    const pnpmPath = path.join(
-      process.cwd(), 'node_modules', '.pnpm',
-      `${platformPkg.replace('/', '+')}@${version}`,
-      'node_modules', platformPkg, binaryName,
-    );
-    if (existsSync(pnpmPath)) return pnpmPath;
-  } catch { /* no instalado localmente */ }
-
-  return undefined;
-}
-
-/** Resuelve y fija COPILOT_CLI_PATH una sola vez por proceso. */
-let copilotCliResolved = false;
-async function ensureCopilotCliPath(): Promise<void> {
-  if (copilotCliResolved) return;
-  copilotCliResolved = true;
-  const cliPath = await resolveCopilotCliPath();
-  if (cliPath && !process.env.COPILOT_CLI_PATH) {
-    process.env.COPILOT_CLI_PATH = cliPath;
-    console.log(`🔧 Runtime de Copilot: ${cliPath}`);
-  }
+let copilotRuntimeLogged = false;
+function logCopilotRuntime(): void {
+  if (copilotRuntimeLogged) return;
+  copilotRuntimeLogged = true;
+  console.log(
+    process.env.COPILOT_CLI_PATH
+      ? `🔧 Runtime de Copilot (COPILOT_CLI_PATH): ${process.env.COPILOT_CLI_PATH}`
+      : '🔧 Runtime de Copilot: el incluido en @github/copilot-sdk',
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -110,7 +87,7 @@ export async function POST(req: NextRequest) {
 
     console.log(`🤖 Iniciando agente para: ${url}`);
 
-    await ensureCopilotCliPath();
+    logCopilotRuntime();
     client = new CopilotClient();
 
     // Fetch a sample page to provide context
